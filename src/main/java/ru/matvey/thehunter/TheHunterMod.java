@@ -3,6 +3,7 @@ package ru.matvey.thehunter;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.BedBlock;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
@@ -38,7 +39,7 @@ public class TheHunterMod implements ModInitializer {
             ServerWorld world = server.getOverworld();
             switch (progress.stage) {
                 case 0 -> {
-                    if (hasBlockNearby(world, player.getBlockPos(), Blocks.RED_BED, 10)
+                    if (hasBedNearby(world, player.getBlockPos(), 10)
                             && hasBlockNearby(world, player.getBlockPos(), Blocks.CHEST, 10)) {
                         progress.stage = 1;
                         player.sendMessage(Text.literal("§6Незнакомец: §f«Неплохое убежище. Посмотрим, выдержишь ли ты ночь...»"), false);
@@ -98,6 +99,15 @@ public class TheHunterMod implements ModInitializer {
                 default -> progress.stage = 0;
             }
         }
+    }
+
+    private static boolean hasBedNearby(ServerWorld world, BlockPos center, int radius) {
+        BlockPos min = center.add(-radius, -4, -radius);
+        BlockPos max = center.add(radius, 4, radius);
+        for (BlockPos pos : BlockPos.iterate(min, max)) {
+            if (world.getBlockState(pos).getBlock() instanceof BedBlock) return true;
+        }
+        return false;
     }
 
     private static boolean hasBlockNearby(ServerWorld world, BlockPos center, net.minecraft.block.Block block, int radius) {
