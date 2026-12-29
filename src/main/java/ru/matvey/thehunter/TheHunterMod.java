@@ -7,13 +7,11 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.HuskEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
 
 import java.util.Map;
 import java.util.UUID;
@@ -37,7 +35,7 @@ public class TheHunterMod implements ModInitializer {
                 player.sendMessage(Text.literal("§c[THE HUNTER] §f" + progress.objective()), true);
             }
 
-            ServerWorld world = player.getServerWorld();
+            ServerWorld world = (ServerWorld) player.getWorld();
             switch (progress.stage) {
                 case 0 -> {
                     if (hasBlockNearby(world, player.getBlockPos(), Blocks.RED_BED, 10)
