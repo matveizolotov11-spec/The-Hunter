@@ -32,6 +32,10 @@ public class TheHunterMod implements ModInitializer {
     private static void tick(MinecraftServer server) {
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             StoryProgress progress = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new StoryProgress(player.getBlockPos()));
+            if (!progress.introShown) {
+                player.sendMessage(Text.literal("§6Незнакомец: §f«Привет, путник. Хочешь пройти мои испытания? Докажи, что ты способен выжить. Для начала построй себе убежище — поставь кровать и сундук.»"), false);
+                progress.introShown = true;
+            }
             progress.ticks++;
 
             if (progress.ticks % 40 == 0) {
@@ -44,7 +48,7 @@ public class TheHunterMod implements ModInitializer {
                     if (hasBedNearby(world, player.getBlockPos(), 10)
                             && hasBlockNearby(world, player.getBlockPos(), Blocks.CHEST, 10)) {
                         progress.stage = 1;
-                        player.sendMessage(Text.literal("§6Незнакомец: §f«Неплохое убежище. Посмотрим, выдержишь ли ты ночь...»"), false);
+                        player.sendMessage(Text.literal("§6Незнакомец: §f«Первое испытание начинается. Переживи ночь — и получишь следующее.»"), false);
                     }
                 }
                 case 1 -> {
@@ -146,6 +150,7 @@ public class TheHunterMod implements ModInitializer {
         private UUID hunterUuid;
         private boolean hunterSpawned = false;
         private boolean sleptDuringHunt = false;
+        private boolean introShown = false;
 
         private StoryProgress(BlockPos startPos) {
             this.startPos = startPos;
@@ -153,7 +158,7 @@ public class TheHunterMod implements ModInitializer {
 
         private String objective() {
             return switch (stage) {
-                case 0 -> "Цель: построй дом, поставь кровать и сундук.";
+                case 0 -> "Цель: прими испытания Незнакомца — построй убежище, поставь кровать и сундук.";
                 case 1 -> "Цель: дождись ночи и поспи до утра. Охотник уже рядом...";
                 case 2 -> "Цель: отойди подальше от убежища и найди безопасное место.";
                 case 3 -> "Цель: одолей Охотника в последней битве.";
