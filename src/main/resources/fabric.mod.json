@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "thehunter",
+  "version": "${version}",
+  "name": "The Hunter: Последнее испытание",
+  "description": "Сюжетный хоррор-мод: убежище, ночная охота и финальная битва.",
+  "authors": ["Matvey"],
+  "contact": {
+    "sources": "https://github.com/matveizolotov11-spec/The-Hunter"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["ru.matvey.thehunter.TheHunterMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
