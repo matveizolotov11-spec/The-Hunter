@@ -2,20 +2,23 @@ package ru.matvey.thehunter;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.block.BlockState;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.boss.ServerBossBar;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.math.BlockPos;
-
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,146 +27,131 @@ public class TheHunterMod implements ModInitializer {
     public static final String MOD_ID = "thehunter";
     private static final Map<UUID, StoryProgress> PLAYERS = new ConcurrentHashMap<>();
 
-    @Override
-    public void onInitialize() {
+    @Override public void onInitialize() {
+        ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> {
+            StoryProgress p = PLAYERS.get(sender.getUuid());
+            if (p != null && p.stage == -1 && isYes(message.getContent().getString())) {
+                p.stage = 0;
+                sender.sendMessage(Text.literal("Незнакомец: «Тогда докажи, что достоин. Построй убежище, поставь кровать и сундук.»").formatted(Formatting.GOLD), false);
+            }
+        });
         ServerTickEvents.END_SERVER_TICK.register(TheHunterMod::tick);
     }
 
-    private static void tick(MinecraftServer server) {
+    private static boolean isYes(String raw) {
+        String s = raw.trim().toLowerCase(java.util.Locale.ROOT).replace("ё", "е");
+        return s.matches("^(да|давай|конечно|хочу|согласен|погнали|ок|okay|yes)([.!?, ]|$).*");
+    }
+
+    private static void tick(net.minecraft.server.MinecraftServer server) {
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            StoryProgress progress = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new StoryProgress(player.getBlockPos()));
-            if (!progress.introShown) {
-                player.sendMessage(Text.literal("§6Незнакомец: §f«Привет, путник. Хочешь пройти мои испытания? Докажи, что ты способен выжить. Для начала построй себе убежище — поставь кровать и сундук.»"), false);
-                progress.introShown = true;
+            StoryProgress p = PLAYERS.computeIfAbsent(player.getUuid(), id -> new StoryProgress(player.getBlockPos()));
+            ServerWorld world = player.getServerWorld();
+            p.ticks++;
+            if (!p.introShown) {
+                p.introShown = true;
+                p.stage = -1;
+                player.sendMessage(Text.literal("Незнакомец в чёрном: «Привет, путник. Хочешь пройти мои испытания?» Напиши в чат: да / давай / конечно.").formatted(Formatting.DARK_GRAY), false);
             }
-            progress.ticks++;
-
-            if (progress.ticks % 40 == 0) {
-                player.sendMessage(Text.literal("§c[THE HUNTER] §f" + progress.objective()), true);
-            }
-
-            ServerWorld world = server.getOverworld();
-            switch (progress.stage) {
+            if (p.ticks % 40 == 0 && p.stage >= 0) player.sendMessage(Text.literal(p.objective()).formatted(Formatting.RED), true);
+            switch (p.stage) {
+                case -1 -> { }
                 case 0 -> {
-                    if (hasBedNearby(world, player.getBlockPos(), 10)
-                            && hasBlockNearby(world, player.getBlockPos(), Blocks.CHEST, 10)) {
-                        progress.stage = 1;
-                        player.sendMessage(Text.literal("§6Незнакомец: §f«Первое испытание начинается. Переживи ночь — и получишь следующее.»"), false);
+                    if (hasBedNearby(world, player.getBlockPos(), 12) && hasBlockNearby(world, player.getBlockPos(), Blocks.CHEST, 12)) {
+                        p.stage = 1;
+                        player.sendMessage(Text.literal("Незнакомец: «Неплохо. Теперь переживи ночь. Не доверяй тишине…»").formatted(Formatting.GOLD), false);
                     }
                 }
                 case 1 -> {
                     long time = world.getTimeOfDay() % 24000L;
-                    if (!progress.hunterSpawned && time >= 13000L) {
-                        MobEntity hunter = EntityType.HUSK.create(world, SpawnReason.EVENT);
-                        if (hunter != null) {
-                            BlockPos spawn = player.getBlockPos().add(16, 0, 16);
-                            hunter.refreshPositionAndAngles(spawn, 0.0F, 0.0F);
-                            hunter.setCustomName(Text.literal("ОХОТНИК"));
-                            hunter.setCustomNameVisible(true);
-                            hunter.setPersistent();
-                            world.spawnEntity(hunter);
-                            world.playSound(null, spawn, SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.2F, 0.7F);
-                            progress.hunterUuid = hunter.getUuid();
-                            progress.hunterSpawned = true;
-                            player.sendMessage(Text.literal("§4ОХОТНИК НАЧАЛ ОХОТУ. ПЕРЕЖИВИ НОЧЬ!"), false);
+                    if (!p.hunterSpawned && time >= 13000L) {
+                        MobEntity mob = spawn(world, player, 14, 0, 14, "ОХОТНИК");
+                        if (mob != null) {
+                            p.hunterUuid = mob.getUuid(); p.hunterSpawned = true;
+                            world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.0F, 0.65F);
+                            player.sendMessage(Text.literal("КТО-ТО ИДЁТ ЗА ТОБОЙ. ПЕРЕЖИВИ НОЧЬ!").formatted(Formatting.DARK_RED), false);
                         }
                     }
-                    if (player.isSleeping()) {
-                        progress.sleptDuringHunt = true;
-                    }
-                    if (progress.sleptDuringHunt && !player.isSleeping()) {
-                        if (progress.hunterUuid != null) {
-                            var hunter = world.getEntity(progress.hunterUuid);
-                            if (hunter != null) hunter.discard();
-                        }
-                        progress.stage = 2;
-                        progress.startPos = player.getBlockPos();
-                        progress.hunterSpawned = false;
-                        progress.hunterUuid = null;
-                        progress.sleptDuringHunt = false;
-                        player.sendMessage(Text.literal("§aТы пережил ночь и смог поспать. Но Охотник ещё вернётся..."), false);
+                    if (player.isSleeping()) p.slept = true;
+                    if (p.slept && !player.isSleeping()) {
+                        remove(world, p.hunterUuid); p.hunterUuid = null; p.hunterSpawned = false;
+                        p.stage = 2; p.startPos = player.getBlockPos();
+                        player.sendMessage(Text.literal("Ты проснулся. На стене появилась надпись: «Я ЗНАЮ, ГДЕ ТЫ ЖИВЁШЬ»").formatted(Formatting.DARK_RED), false);
                     }
                 }
                 case 2 -> {
-                    if (player.getBlockPos().getSquaredDistance(progress.startPos) >= 64L * 64L) {
-                        progress.stage = 3;
-                        progress.hunterSpawned = false;
-                        player.sendMessage(Text.literal("§4ОХОТНИК ВЕРНУЛСЯ. ЭТО ФИНАЛЬНАЯ БИТВА!"), false);
+                    if (player.getBlockPos().getSquaredDistance(p.startPos) >= 48L * 48L) {
+                        p.stage = 3;
+                        player.sendMessage(Text.literal("Ты находишь старую метку на земле. Из темноты доносится рёв…").formatted(Formatting.DARK_RED), false);
+                        world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.4F, 0.55F);
                     }
                 }
                 case 3 -> {
-                    if (!progress.hunterSpawned) {
-                        MobEntity hunter = EntityType.HUSK.create(world, SpawnReason.EVENT);
-                        if (hunter != null) {
-                            BlockPos spawn = player.getBlockPos().add(-16, 0, -16);
-                            hunter.refreshPositionAndAngles(spawn, 0.0F, 0.0F);
-                            hunter.setCustomName(Text.literal("ОХОТНИК — ПОСЛЕДНЯЯ ФОРМА"));
-                            hunter.setCustomNameVisible(true);
-                            hunter.setPersistent();
-                            world.spawnEntity(hunter);
-                            world.playSound(null, spawn, SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.5F, 0.55F);
-                            progress.hunterUuid = hunter.getUuid();
-                            progress.hunterSpawned = true;
+                    if (!p.hunterSpawned) {
+                        MobEntity boss = spawn(world, player, -5, 0, -5, "ОХОТНИК — ПОСЛЕДНЯЯ ФОРМА");
+                        if (boss != null) {
+                            boss.getAttributeInstance(EntityAttributes.MAX_HEALTH).setBaseValue(160.0);
+                            boss.setHealth(160.0F);
+                            boss.getAttributeInstance(EntityAttributes.ATTACK_DAMAGE).setBaseValue(12.0);
+                            boss.getAttributeInstance(EntityAttributes.MOVEMENT_SPEED).setBaseValue(0.34);
+                            p.hunterUuid = boss.getUuid(); p.hunterSpawned = true;
+                            p.bossBar = new ServerBossBar(Text.literal("ОХОТНИК").formatted(Formatting.DARK_RED), ServerBossBar.Color.RED, ServerBossBar.Style.PROGRESS);
+                            p.bossBar.setPercent(1.0F); p.bossBar.addPlayer(player);
+                            player.sendMessage(Text.literal("ОН БОЛЬШЕ НЕ ПРЯЧЕТСЯ. УБЕЙ ЕГО!").formatted(Formatting.DARK_RED), false);
+                            world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 2.0F, 0.5F);
                         }
-                    } else if (!hasEntity(world, progress.hunterUuid)) {
-                        progress.stage = 4;
-                        player.sendMessage(Text.literal("§6КОНЕЦ"), false);
-                        player.sendMessage(Text.literal("§eТы победил Охотника. История завершена."), false);
+                    } else {
+                        var entity = world.getEntity(p.hunterUuid);
+                        if (entity instanceof MobEntity mob && p.bossBar != null) p.bossBar.setPercent(Math.max(0.0F, mob.getHealth() / mob.getMaxHealth()));
+                        if (entity == null || !entity.isAlive()) {
+                            if (p.bossBar != null) { p.bossBar.removePlayer(player); p.bossBar = null; }
+                            p.stage = 4;
+                            player.giveItemStack(new ItemStack(Items.NETHER_STAR));
+                            player.giveItemStack(new ItemStack(Items.DIAMOND, 16));
+                            player.sendMessage(Text.literal("ОХОТНИК ПОВЕРЖЕН. Ты получил трофеи.").formatted(Formatting.GOLD), false);
+                            player.sendMessage(Text.literal("К О Н Е Ц").formatted(Formatting.DARK_PURPLE, Formatting.BOLD), false);
+                        }
                     }
                 }
-                case 4 -> {
-                    // Story completed. The ending remains displayed.
-                }
-                default -> progress.stage = 0;
+                case 4 -> { }
+                default -> p.stage = -1;
             }
         }
     }
 
-    private static boolean hasBedNearby(ServerWorld world, BlockPos center, int radius) {
-        BlockPos min = center.add(-radius, -4, -radius);
-        BlockPos max = center.add(radius, 4, radius);
-        for (BlockPos pos : BlockPos.iterate(min, max)) {
-            if (world.getBlockState(pos).getBlock() instanceof BedBlock) return true;
-        }
+    private static MobEntity spawn(ServerWorld world, ServerPlayerEntity player, int dx, int dy, int dz, String name) {
+        MobEntity mob = EntityType.HUSK.create(world, SpawnReason.EVENT);
+        if (mob == null) return null;
+        mob.refreshPositionAndAngles(player.getBlockPos().add(dx, dy, dz), 0, 0);
+        mob.setCustomName(Text.literal(name).formatted(Formatting.DARK_RED, Formatting.BOLD));
+        mob.setCustomNameVisible(true); mob.setPersistent(); world.spawnEntity(mob);
+        return mob;
+    }
+    private static void remove(ServerWorld world, UUID id) {
+        if (id != null) { var e = world.getEntity(id); if (e != null) e.discard(); }
+    }
+    private static boolean hasBedNearby(ServerWorld w, BlockPos c, int r) {
+        for (BlockPos pos : BlockPos.iterate(c.add(-r,-4,-r), c.add(r,4,r)))
+            if (w.getBlockState(pos).getBlock() instanceof BedBlock) return true;
         return false;
     }
-
-    private static boolean hasBlockNearby(ServerWorld world, BlockPos center, net.minecraft.block.Block block, int radius) {
-        BlockPos min = center.add(-radius, -4, -radius);
-        BlockPos max = center.add(radius, 4, radius);
-        for (BlockPos pos : BlockPos.iterate(min, max)) {
-            BlockState state = world.getBlockState(pos);
-            if (state.isOf(block)) return true;
-        }
+    private static boolean hasBlockNearby(ServerWorld w, BlockPos c, net.minecraft.block.Block b, int r) {
+        for (BlockPos pos : BlockPos.iterate(c.add(-r,-4,-r), c.add(r,4,r)))
+            if (w.getBlockState(pos).isOf(b)) return true;
         return false;
     }
-
-    private static boolean hasEntity(ServerWorld world, UUID uuid) {
-        if (uuid == null) return false;
-        return world.getEntity(uuid) != null;
-    }
-
     private static final class StoryProgress {
-        private int stage = 0;
-        private long ticks = 0;
-        private BlockPos startPos;
-        private UUID hunterUuid;
-        private boolean hunterSpawned = false;
-        private boolean sleptDuringHunt = false;
-        private boolean introShown = false;
-
-        private StoryProgress(BlockPos startPos) {
-            this.startPos = startPos;
-        }
-
-        private String objective() {
-            return switch (stage) {
-                case 0 -> "Цель: прими испытания Незнакомца — построй убежище, поставь кровать и сундук.";
-                case 1 -> "Цель: дождись ночи и поспи до утра. Охотник уже рядом...";
-                case 2 -> "Цель: отойди подальше от убежища и найди безопасное место.";
-                case 3 -> "Цель: одолей Охотника в последней битве.";
-                case 4 -> "КОНЕЦ — ты прошёл The Hunter.";
-                default -> "Цель: выживи.";
+        int stage = -1; long ticks; BlockPos startPos; UUID hunterUuid;
+        boolean hunterSpawned, slept, introShown; ServerBossBar bossBar;
+        StoryProgress(BlockPos pos) { startPos = pos; }
+        String objective() {
+            return switch(stage) {
+                case 0 -> "ЦЕЛЬ: построй убежище, поставь кровать и сундук.";
+                case 1 -> "ЦЕЛЬ: переживи ночь и поспи до утра.";
+                case 2 -> "ЦЕЛЬ: отойди от убежища минимум на 48 блоков.";
+                case 3 -> "ЦЕЛЬ: убей Охотника.";
+                case 4 -> "КОНЕЦ — история The Hunter завершена.";
+                default -> "ЦЕЛЬ: ответь Незнакомцу «да».";
             };
         }
     }
