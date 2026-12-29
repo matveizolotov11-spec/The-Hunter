@@ -11,6 +11,8 @@ import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 
@@ -50,12 +52,13 @@ public class TheHunterMod implements ModInitializer {
                     if (!progress.hunterSpawned && time >= 13000L) {
                         MobEntity hunter = EntityType.HUSK.create(world, SpawnReason.EVENT);
                         if (hunter != null) {
-                            BlockPos spawn = player.getBlockPos().add(5, 0, 5);
+                            BlockPos spawn = player.getBlockPos().add(16, 0, 16);
                             hunter.refreshPositionAndAngles(spawn, 0.0F, 0.0F);
                             hunter.setCustomName(Text.literal("ОХОТНИК"));
                             hunter.setCustomNameVisible(true);
                             hunter.setPersistent();
                             world.spawnEntity(hunter);
+                            world.playSound(null, spawn, SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.2F, 0.7F);
                             progress.hunterUuid = hunter.getUuid();
                             progress.hunterSpawned = true;
                             player.sendMessage(Text.literal("§4ОХОТНИК НАЧАЛ ОХОТУ. ПЕРЕЖИВИ НОЧЬ!"), false);
@@ -78,12 +81,13 @@ public class TheHunterMod implements ModInitializer {
                     if (!progress.hunterSpawned) {
                         MobEntity hunter = EntityType.HUSK.create(world, SpawnReason.EVENT);
                         if (hunter != null) {
-                            BlockPos spawn = player.getBlockPos().add(-4, 0, -4);
+                            BlockPos spawn = player.getBlockPos().add(-16, 0, -16);
                             hunter.refreshPositionAndAngles(spawn, 0.0F, 0.0F);
                             hunter.setCustomName(Text.literal("ОХОТНИК — ПОСЛЕДНЯЯ ФОРМА"));
                             hunter.setCustomNameVisible(true);
                             hunter.setPersistent();
                             world.spawnEntity(hunter);
+                            world.playSound(null, spawn, SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.5F, 0.55F);
                             progress.hunterUuid = hunter.getUuid();
                             progress.hunterSpawned = true;
                         }
