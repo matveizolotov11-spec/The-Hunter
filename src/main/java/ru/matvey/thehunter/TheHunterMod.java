@@ -64,10 +64,20 @@ public class TheHunterMod implements ModInitializer {
                             player.sendMessage(Text.literal("§4ОХОТНИК НАЧАЛ ОХОТУ. ПЕРЕЖИВИ НОЧЬ!"), false);
                         }
                     }
-                    if (progress.hunterSpawned && !hasEntity(world, progress.hunterUuid)) {
+                    if (player.isSleeping()) {
+                        progress.sleptDuringHunt = true;
+                    }
+                    if (progress.sleptDuringHunt && !player.isSleeping()) {
+                        if (progress.hunterUuid != null) {
+                            var hunter = world.getEntity(progress.hunterUuid);
+                            if (hunter != null) hunter.discard();
+                        }
                         progress.stage = 2;
                         progress.startPos = player.getBlockPos();
-                        player.sendMessage(Text.literal("§aТы пережил первую охоту. Но это ещё не конец."), false);
+                        progress.hunterSpawned = false;
+                        progress.hunterUuid = null;
+                        progress.sleptDuringHunt = false;
+                        player.sendMessage(Text.literal("§aТы пережил ночь и смог поспать. Но Охотник ещё вернётся..."), false);
                     }
                 }
                 case 2 -> {
@@ -135,6 +145,7 @@ public class TheHunterMod implements ModInitializer {
         private BlockPos startPos;
         private UUID hunterUuid;
         private boolean hunterSpawned = false;
+        private boolean sleptDuringHunt = false;
 
         private StoryProgress(BlockPos startPos) {
             this.startPos = startPos;
@@ -143,7 +154,7 @@ public class TheHunterMod implements ModInitializer {
         private String objective() {
             return switch (stage) {
                 case 0 -> "Цель: построй дом, поставь кровать и сундук.";
-                case 1 -> "Цель: переживи ночь. Охотник уже рядом...";
+                case 1 -> "Цель: дождись ночи и поспи до утра. Охотник уже рядом...";
                 case 2 -> "Цель: отойди подальше от убежища и найди безопасное место.";
                 case 3 -> "Цель: одолей Охотника в последней битве.";
                 case 4 -> "КОНЕЦ — ты прошёл The Hunter.";
