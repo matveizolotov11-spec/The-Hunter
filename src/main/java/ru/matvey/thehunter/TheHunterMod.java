@@ -35,7 +35,7 @@ public class TheHunterMod implements ModInitializer {
                 player.sendMessage(Text.literal("§c[THE HUNTER] §f" + progress.objective()), true);
             }
 
-            ServerWorld world = (ServerWorld) player.getWorld();
+            ServerWorld world = server.getOverworld();
             switch (progress.stage) {
                 case 0 -> {
                     if (hasBlockNearby(world, player.getBlockPos(), Blocks.RED_BED, 10)
