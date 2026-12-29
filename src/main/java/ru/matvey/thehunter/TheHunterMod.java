@@ -30,17 +30,34 @@ public class TheHunterMod implements ModInitializer {
     @Override public void onInitialize() {
         ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> {
             StoryProgress p = PLAYERS.get(sender.getUuid());
-            if (p != null && p.stage == -1 && isYes(message.getContent().getString())) {
+            if (p == null) return;
+            String chat = message.getContent().getString();
+            if (p.stage == -1 && isYes(chat)) {
                 p.stage = 0;
                 sender.sendMessage(Text.literal("Незнакомец: «Тогда докажи, что достоин. Построй убежище, поставь кровать и сундук.»").formatted(Formatting.GOLD), false);
+            } else if (p.stage == 2 && isReadyForFight(chat)) {
+                p.stage = 3;
+                sender.sendMessage(Text.literal("Незнакомец: «Как пожелаешь… Не оборачивайся.»").formatted(Formatting.DARK_RED), false);
+                sender.getServerWorld().playSound(null, sender.getBlockPos(), SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.5F, 0.55F);
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(TheHunterMod::tick);
     }
 
     private static boolean isYes(String raw) {
-        String s = raw.trim().toLowerCase(java.util.Locale.ROOT).replace("ё", "е");
+        String s = normalize(raw);
         return s.matches("^(да|давай|конечно|хочу|согласен|погнали|ок|okay|yes)([.!?, ]|$).*");
+    }
+
+    private static boolean isReadyForFight(String raw) {
+        String s = normalize(raw);
+        return s.matches("^(я\\s+)?готов(\\s+к\\s+битве)?([.!?, ]|$).*")
+                || s.matches("^(я\\s+)?готов(\\s+сражаться)?([.!?, ]|$).*")
+                || s.matches("^(начинай|давай\\s+битву|выходи|приходи|я\\s+готов)([.!?, ]|$).*");
+    }
+
+    private static String normalize(String raw) {
+        return raw.trim().toLowerCase(java.util.Locale.ROOT).replace("ё", "е");
     }
 
     private static void tick(net.minecraft.server.MinecraftServer server) {
@@ -76,15 +93,11 @@ public class TheHunterMod implements ModInitializer {
                     if (p.slept && !player.isSleeping()) {
                         remove(world, p.hunterUuid); p.hunterUuid = null; p.hunterSpawned = false;
                         p.stage = 2; p.startPos = player.getBlockPos();
-                        player.sendMessage(Text.literal("Ты проснулся. На стене появилась надпись: «Я ЗНАЮ, ГДЕ ТЫ ЖИВЁШЬ»").formatted(Formatting.DARK_RED), false);
+                        player.sendMessage(Text.literal("Ты проснулся. Вокруг тихо. Незнакомец шепчет из темноты: «Ты прошёл мои испытания. Когда будешь готов к битве — скажи мне. Напиши в чат: Я готов к битве.»").formatted(Formatting.DARK_RED), false);
                     }
                 }
                 case 2 -> {
-                    if (player.getBlockPos().getSquaredDistance(p.startPos) >= 48L * 48L) {
-                        p.stage = 3;
-                        player.sendMessage(Text.literal("Ты находишь старую метку на земле. Из темноты доносится рёв…").formatted(Formatting.DARK_RED), false);
-                        world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_WARDEN_ROAR, SoundCategory.HOSTILE, 1.4F, 0.55F);
-                    }
+                    // Wait for the player's explicit chat command. The final fight can begin at any time.
                 }
                 case 3 -> {
                     if (!p.hunterSpawned) {
@@ -148,7 +161,7 @@ public class TheHunterMod implements ModInitializer {
             return switch(stage) {
                 case 0 -> "ЦЕЛЬ: построй убежище, поставь кровать и сундук.";
                 case 1 -> "ЦЕЛЬ: переживи ночь и поспи до утра.";
-                case 2 -> "ЦЕЛЬ: отойди от убежища минимум на 48 блоков.";
+                case 2 -> "ЦЕЛЬ: когда будешь готов, напиши в чат: Я готов к битве.";
                 case 3 -> "ЦЕЛЬ: убей Охотника.";
                 case 4 -> "КОНЕЦ — история The Hunter завершена.";
                 default -> "ЦЕЛЬ: ответь Незнакомцу «да».";
